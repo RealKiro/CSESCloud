@@ -18,7 +18,9 @@
 ARG NODE_IMAGE=node:22-alpine
 
 # ── 1. 后端生产依赖 ──────────────────────────────────────────
-FROM ${NODE_IMAGE} AS deps
+# 依赖全是纯 JS（bcryptjs/express/multer/qs/js-yaml），与目标架构无关，
+# 固定用构建平台编译：多架构构建时不必在 QEMU 里再跑一遍 npm/pnpm。
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS deps
 WORKDIR /app
 # corepack 按 package.json 的 packageManager 字段拉取 pnpm 10.14.0
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
@@ -29,7 +31,9 @@ COPY package.json pnpm-lock.yaml ./
 RUN pnpm install --prod --frozen-lockfile
 
 # ── 2. 前端构建（vite outDir = 仓库根 dist/） ────────────────
-FROM ${NODE_IMAGE} AS web
+# 同理固定在构建平台：产物是静态文件，与运行架构无关，
+# arm64 镜像直接复用这份 dist/，避免 QEMU 里跑 vite（慢一个数量级）。
+FROM --platform=$BUILDPLATFORM ${NODE_IMAGE} AS web
 WORKDIR /app
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
     PNPM_HOME=/pnpm \
