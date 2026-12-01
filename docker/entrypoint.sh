@@ -49,12 +49,23 @@ if [ -d "${SEED_DIR}/dev" ]; then
   done
 fi
 
-# 降权前修正卷属主：只在必要时递归 chown，避免每次启动都遍历大目录
+# 降权前修正属主。注意不能只看数据卷顶层属主：
+#   - 卷首次挂到 root:root（Fly.io / K8s）→ 整卷递归修正；
+#   - 卷顶层属主已经是 1000（Docker 匿名/命名卷会继承镜像属主）→ 上面以 root
+#     mkdir 出来的子目录仍是 root 所有，必须逐个修，否则应用写 dev-users 会 EACCES；
+#   - 回填过内置清单 → 递归修正 dev 目录。
 if [ "${is_root}" = "1" ]; then
   current_uid="$(stat -c '%u' "${DATA_DIR}" 2>/dev/null || echo 0)"
-  if [ "${current_uid}" != "${TARGET_UID}" ] || [ "${seeded}" = "1" ]; then
-    echo "[entrypoint] 修正数据目录属主 → ${TARGET_UID}:${TARGET_GID}"
+  if [ "${current_uid}" != "${TARGET_UID}" ]; then
+    echo "[entrypoint] 数据卷属主 ${current_uid} ≠ ${TARGET_UID}，整卷修正"
     chown -R "${TARGET_UID}:${TARGET_GID}" "${DATA_DIR}" 2>/dev/null || true
+  else
+    for sub in sessions dev dev/apps dev/plugins dev-users ai-shots ai-uploads avatars update; do
+      chown "${TARGET_UID}:${TARGET_GID}" "${DATA_DIR}/${sub}" 2>/dev/null || true
+    done
+    if [ "${seeded}" = "1" ]; then
+      chown -R "${TARGET_UID}:${TARGET_GID}" "${DATA_DIR}/dev" 2>/dev/null || true
+    fi
   fi
   chown -R "${TARGET_UID}:${TARGET_GID}" "${EXPORTS_DIR}" 2>/dev/null || true
 fi

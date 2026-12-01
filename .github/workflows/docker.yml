@@ -103,6 +103,8 @@ jobs:
 
           echo "--- 容器日志 ---"
           docker logs cses-smoke || true
+          echo "--- 容器状态 ---"
+          docker inspect -f 'status={{.State.Status}} exit={{.State.ExitCode}}' cses-smoke || true
 
           if [ "${ok}" != "1" ]; then
             echo "::error::容器 80 秒内未通过 /api/system/health 健康检查"
